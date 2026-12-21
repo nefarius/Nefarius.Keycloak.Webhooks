@@ -19,3 +19,4 @@ Implements [IComparable](https://learn.microsoft.com/dotnet/api/system.icomparab
 | HmacSha256 | 1 | The raw request body is authenticated by `X-Keycloak-Signature`. |
 | HmacSha1 | 2 | Legacy HMAC-SHA1 authentication. |
 | Bearer | 3 | The request carries a realm-signed bearer JWT. |
+| Headers | 4 | The request must include every configured static authentication header. |

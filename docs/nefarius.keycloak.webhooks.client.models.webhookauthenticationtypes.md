@@ -21,6 +21,14 @@ Authenticates webhook payloads with a realm-signed bearer JWT.
 public const string Bearer = "bearer";
 ```
 
+### <a id="fields-headers"/>**Headers**
+
+Authenticates deliveries with static HTTP headers.
+
+```csharp
+public static string Headers;
+```
+
 ### <a id="fields-hmac"/>**Hmac**
 
 Signs webhook payloads with a shared-secret HMAC.
@@ -35,4 +43,12 @@ Sends webhook payloads without authentication.
 
 ```csharp
 public const string None = "none";
+```
+
+### <a id="fields-oauth2clientcredentials"/>**OAuth2ClientCredentials**
+
+Obtains a bearer token using the OAuth 2.0 client credentials grant.
+
+```csharp
+public static string OAuth2ClientCredentials;
 ```

@@ -2,7 +2,7 @@
 
 Namespace: Nefarius.Keycloak.Webhooks.Client
 
-Provides typed access to the management endpoints exposed by ext-event-webhook v0.62.
+Provides typed access to the management endpoints exposed by ext-event-webhook v0.75.
 
 ```csharp
 public sealed class KeycloakWebhooksClient
@@ -135,6 +135,26 @@ A token that cancels the operation.
 #### Returns
 
 The normalized event payload.
+
+### <a id="methods-getpayloadformatsasync"/>**GetPayloadFormatsAsync(String, CancellationToken)**
+
+Lists the installed webhook payload formats and their configuration options.
+
+```csharp
+public Task<IReadOnlyList<WebhookPayloadFormat>> GetPayloadFormatsAsync(string realm, CancellationToken cancellationToken)
+```
+
+#### Parameters
+
+`realm` [String](https://learn.microsoft.com/dotnet/api/system.string)<br>
+The realm name.
+
+`cancellationToken` [CancellationToken](https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken)<br>
+A token that cancels the operation.
+
+#### Returns
+
+The payload formats available in the realm.
 
 ### <a id="methods-getwebhookasync"/>**GetWebhookAsync(String, String, CancellationToken)**
 

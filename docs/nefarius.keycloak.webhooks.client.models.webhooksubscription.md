@@ -49,6 +49,20 @@ public string? AuthType { get; set; }
 
 [String](https://learn.microsoft.com/dotnet/api/system.string)<br>
 
+### <a id="properties-config"/>**Config**
+
+Gets or sets the format, authentication and batching settings for this subscription.
+ The server masks secret values with [WebhookConfigKeys.SecretMask](./nefarius.keycloak.webhooks.client.models.webhookconfigkeys.md#secretmask).
+ Send the mask back on update to preserve the stored secret.
+
+```csharp
+public IDictionary<String, String>? Config { get; set; }
+```
+
+#### Property Value
+
+[IDictionary](https://learn.microsoft.com/dotnet/api/system.collections.generic.idictionary-2)<[String](https://learn.microsoft.com/dotnet/api/system.string), [String](https://learn.microsoft.com/dotnet/api/system.string)><br>
+
 ### <a id="properties-createdat"/>**CreatedAt**
 
 Gets or sets the webhook creation time.
@@ -103,6 +117,19 @@ Gets or sets the server-assigned webhook identifier.
 
 ```csharp
 public string? Id { get; set; }
+```
+
+#### Property Value
+
+[String](https://learn.microsoft.com/dotnet/api/system.string)<br>
+
+### <a id="properties-payloadformat"/>**PayloadFormat**
+
+Gets or sets the payload format identifier (see [WebhookPayloadFormats](./nefarius.keycloak.webhooks.client.models.webhookpayloadformats.md)).
+ On update, an empty string restores the server default and `null` leaves the format unchanged.
+
+```csharp
+public string? PayloadFormat { get; set; }
 ```
 
 #### Property Value

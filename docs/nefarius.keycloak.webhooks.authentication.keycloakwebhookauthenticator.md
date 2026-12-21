@@ -50,6 +50,26 @@ public Task<KeycloakWebhookAuthenticationResult> VerifyBearerAsync(ReadOnlyMemor
 
 [Task](https://learn.microsoft.com/dotnet/api/system.threading.tasks.task-1)<[KeycloakWebhookAuthenticationResult](./nefarius.keycloak.webhooks.authentication.keycloakwebhookauthenticationresult.md)>
 
+### <a id="methods-verifyheaders"/>**VerifyHeaders(IReadOnlyDictionary&lt;String, String&gt;, IReadOnlyDictionary&lt;String, String&gt;)**
+
+Verifies static header values using case-insensitive names and fixed-time value comparisons.
+
+```csharp
+public static KeycloakWebhookAuthenticationResult VerifyHeaders(IReadOnlyDictionary<String, String> actualHeaders, IReadOnlyDictionary<String, String> expectedHeaders)
+```
+
+#### Parameters
+
+`actualHeaders` [IReadOnlyDictionary](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlydictionary-2)<[String](https://learn.microsoft.com/dotnet/api/system.string), [String](https://learn.microsoft.com/dotnet/api/system.string)><br>
+Header names and values received from the sender.
+
+`expectedHeaders` [IReadOnlyDictionary](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlydictionary-2)<[String](https://learn.microsoft.com/dotnet/api/system.string), [String](https://learn.microsoft.com/dotnet/api/system.string)><br>
+Required names without the `header.` prefix and their exact values.
+
+#### Returns
+
+Success only if at least one header is configured and each has a single matching nonblank value.
+
 ### <a id="methods-verifyhmac"/>**VerifyHmac(ReadOnlyMemory&lt;Byte&gt;, String, String, KeycloakWebhookAuthenticationMode)**
 
 Verifies the hexadecimal HMAC signature over the exact raw request bytes.

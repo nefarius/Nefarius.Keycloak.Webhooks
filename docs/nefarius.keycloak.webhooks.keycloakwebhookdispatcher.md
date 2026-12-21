@@ -72,6 +72,31 @@ public Task DispatchAsync(WebhookBaseEvent evt, CancellationToken ct)
 
 [Task](https://learn.microsoft.com/dotnet/api/system.threading.tasks.task)
 
+### <a id="methods-dispatchbatchasync"/>**DispatchBatchAsync(String, CancellationToken)**
+
+Parses the entire delivery before dispatching its events sequentially.
+
+```csharp
+public Task DispatchBatchAsync(string json, CancellationToken ct)
+```
+
+#### Parameters
+
+`json` [String](https://learn.microsoft.com/dotnet/api/system.string)<br>
+A single webhook event or an array of events.
+
+`ct` [CancellationToken](https://learn.microsoft.com/dotnet/api/system.threading.cancellationtoken)<br>
+Cancellation token checked between events and passed to each handler.
+
+#### Returns
+
+A task that completes after all handlers complete, or immediately for an empty array.
+
+#### Exceptions
+
+[JsonException](https://learn.microsoft.com/dotnet/api/system.text.json.jsonexception)<br>
+The payload contains malformed JSON or an invalid event.
+
 ### <a id="methods-onaccessuserregisteredasync"/>**OnAccessUserRegisteredAsync(AccessUserRegisteredEvent, CancellationToken)**
 
 Called when a user self-registers.

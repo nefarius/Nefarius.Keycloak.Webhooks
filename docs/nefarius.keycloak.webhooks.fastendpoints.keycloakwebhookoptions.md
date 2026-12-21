@@ -26,6 +26,18 @@ public bool AllowAnonymous { get; set; }
 
 [Boolean](https://learn.microsoft.com/dotnet/api/system.boolean)<br>
 
+### <a id="properties-allowbatchedpayloads"/>**AllowBatchedPayloads**
+
+Accept JSON arrays alongside single events by default. Disable to reject arrays with HTTP 400.
+
+```csharp
+public bool AllowBatchedPayloads { get; set; }
+```
+
+#### Property Value
+
+[Boolean](https://learn.microsoft.com/dotnet/api/system.boolean)<br>
+
 ### <a id="properties-authenticationmode"/>**AuthenticationMode**
 
 Sender authentication mode. Defaults to None
@@ -38,6 +50,19 @@ public KeycloakWebhookAuthenticationMode AuthenticationMode { get; set; }
 #### Property Value
 
 KeycloakWebhookAuthenticationMode<br>
+
+### <a id="properties-expectedheaders"/>**ExpectedHeaders**
+
+Required static headers for Headers.
+ Specify names without the sender's `header.` prefix. An empty configuration rejects all requests.
+
+```csharp
+public IDictionary<String, String> ExpectedHeaders { get; set; }
+```
+
+#### Property Value
+
+[IDictionary](https://learn.microsoft.com/dotnet/api/system.collections.generic.idictionary-2)<[String](https://learn.microsoft.com/dotnet/api/system.string), [String](https://learn.microsoft.com/dotnet/api/system.string)><br>
 
 ### <a id="properties-hmacsecret"/>**HmacSecret**
 
