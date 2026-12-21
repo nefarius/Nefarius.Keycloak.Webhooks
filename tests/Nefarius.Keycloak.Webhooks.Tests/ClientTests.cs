@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 using Nefarius.Keycloak.Webhooks.Client;
 using Nefarius.Keycloak.Webhooks.Client.Models;
@@ -27,6 +28,7 @@ public sealed class ClientTests
         };
 
         await client.GetWebhooksAsync("realm name", new PaginationOptions { First = 1, Max = 10 });
+        await client.GetPayloadFormatsAsync("realm name");
         Assert.Equal(2, await client.CountWebhooksAsync("realm name", "needle"));
         await client.CreateWebhookAsync("realm name", webhook);
         await client.GetWebhookAsync("realm name", "hook/id");
@@ -47,10 +49,11 @@ public sealed class ClientTests
                 Details = new Dictionary<string, string> { ["id"] = "42" }
             });
 
-        Assert.Equal(13, handler.Requests.Count);
+        Assert.Equal(14, handler.Requests.Count);
         string[] expectedRequests =
         {
             "GET /auth/realms/realm%20name/webhooks?first=1&max=10",
+            "GET /auth/realms/realm%20name/webhooks/formats",
             "GET /auth/realms/realm%20name/webhooks/count?search=needle",
             "POST /auth/realms/realm%20name/webhooks",
             "GET /auth/realms/realm%20name/webhooks/hook%2Fid",
@@ -79,6 +82,137 @@ public sealed class ClientTests
     }
 
     [Fact]
+    public async Task PayloadFormatDiscoveryPreservesPropertyMetadataAndNullableLimits()
+    {
+        RoutingHandler handler = new()
+        {
+            Formats = """
+                [
+                  {
+                    "id":"default", "helpText":"Native JSON", "maxBatchSize":100, "maxBatchBytes":65536,
+                    "properties":[
+                      {
+                        "name":"mode", "label":"Mode", "helpText":"Select a mode", "type":"List",
+                        "defaultValue":"a", "options":["a","b"], "required":true, "readOnly":true
+                      },
+                      {"name":"token", "secret":true},
+                      {"name":"enabled", "defaultValue":false}
+                    ]
+                  },
+                  {"id":"custom", "properties":[], "maxBatchSize":null}
+                ]
+                """
+        };
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://id.example/") };
+        KeycloakWebhooksClient client = new(http);
+
+        IReadOnlyList<WebhookPayloadFormat> formats = await client.GetPayloadFormatsAsync("acme");
+
+        Assert.Equal(2, formats.Count);
+        WebhookPayloadFormat format = formats[0];
+        Assert.Equal(WebhookPayloadFormats.Default, format.Id);
+        Assert.Equal("Native JSON", format.HelpText);
+        Assert.Equal(100, format.MaxBatchSize);
+        Assert.Equal(65536, format.MaxBatchBytes);
+        Assert.NotNull(format.Properties);
+        WebhookConfigProperty mode = format.Properties[0];
+        Assert.Equal("mode", mode.Name);
+        Assert.Equal("Mode", mode.Label);
+        Assert.Equal("Select a mode", mode.HelpText);
+        Assert.Equal("List", mode.Type);
+        Assert.Equal("a", mode.DefaultValue?.GetString());
+        Assert.Equal(new[] { "a", "b" }, mode.Options);
+        Assert.True(mode.Required);
+        Assert.True(mode.ReadOnly);
+        Assert.True(format.Properties[1].Secret);
+        Assert.False(format.Properties[2].DefaultValue?.GetBoolean());
+        Assert.Equal("custom", formats[1].Id);
+        Assert.Null(formats[1].MaxBatchSize);
+        Assert.Null(formats[1].MaxBatchBytes);
+    }
+
+    [Fact]
+    public async Task SubscriptionUpdateRoundTripsPayloadFormatAndMaskedConfiguration()
+    {
+        RoutingHandler handler = new()
+        {
+            Subscription = """
+                {
+                  "createdAt":1797868285360,
+                  "payloadFormat":"default",
+                  "config":{
+                    "batch.enabled":"true", "batch.maxEvents":"20", "batch.maxBytes":"65536",
+                    "batch.maxWaitMs":"500", "batch.maxQueued":"100", "header.X-Tenant":"acme",
+                    "oauth2.tokenUrl":"https://id.example/token", "oauth2.clientId":"receiver",
+                    "oauth2.clientSecret":"**********", "oauth2.scope":"write"
+                  }
+                }
+                """
+        };
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://id.example/") };
+        KeycloakWebhooksClient client = new(http);
+
+        WebhookSubscription subscription = await client.GetWebhookAsync("acme", "hook");
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1797868285360), subscription.CreatedAt);
+        Assert.Equal(WebhookPayloadFormats.Default, subscription.PayloadFormat);
+        Assert.NotNull(subscription.Config);
+        Assert.Equal("true", subscription.Config[WebhookConfigKeys.BatchEnabled]);
+        Assert.Equal("acme", subscription.Config[WebhookConfigKeys.HeaderPrefix + "X-Tenant"]);
+        Assert.Equal(WebhookConfigKeys.SecretMask, subscription.Config[WebhookConfigKeys.OAuth2ClientSecret]);
+
+        await client.UpdateWebhookAsync("acme", "hook", subscription);
+
+        RecordedRequest update = Assert.Single(handler.Requests, request => request.Method == HttpMethod.Put);
+        using JsonDocument sent = JsonDocument.Parse(update.Body!);
+        using JsonDocument received = JsonDocument.Parse(handler.Subscription);
+        Assert.Equal("default", sent.RootElement.GetProperty("payloadFormat").GetString());
+        Assert.Equal(1797868285360, sent.RootElement.GetProperty("createdAt").GetInt64());
+        Assert.True(JsonElement.DeepEquals(received.RootElement.GetProperty("config"), sent.RootElement.GetProperty("config")));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task UpdateDistinguishesUnchangedFormatFromReset(string? payloadFormat)
+    {
+        RoutingHandler handler = new();
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://id.example/") };
+        KeycloakWebhooksClient client = new(http);
+
+        await client.UpdateWebhookAsync("acme", "hook", new WebhookSubscription { PayloadFormat = payloadFormat });
+
+        using JsonDocument sent = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        bool present = sent.RootElement.TryGetProperty("payloadFormat", out JsonElement value);
+        Assert.Equal(payloadFormat is not null, present);
+        if (present)
+        {
+            Assert.Equal("", value.GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveSurfacesUrlValidationFailure(bool update)
+    {
+        const string error = """{"errorMessage":"Invalid webhook URL"}""";
+        using HttpClient http = new(new ErrorHandler(HttpStatusCode.BadRequest, error))
+        {
+            BaseAddress = new Uri("https://id.example/")
+        };
+        KeycloakWebhooksClient client = new(http);
+        WebhookSubscription subscription = new() { Url = "not a URL" };
+
+        KeycloakWebhooksApiException exception = await Assert.ThrowsAsync<KeycloakWebhooksApiException>(
+            () => update
+                ? client.UpdateWebhookAsync("acme", "hook", subscription)
+                : client.CreateWebhookAsync("acme", subscription));
+
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Equal(error, exception.ResponseBody);
+    }
+
+    [Fact]
     public async Task ClientPreservesNonSuccessResponseDetails()
     {
         using HttpClient http = new(new ErrorHandler())
@@ -101,6 +235,8 @@ public sealed class ClientTests
     private sealed class RoutingHandler : HttpMessageHandler
     {
         public List<RecordedRequest> Requests { get; } = new();
+        public string Formats { get; init; } = "[]";
+        public string Subscription { get; init; } = "{}";
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -117,6 +253,8 @@ public sealed class ClientTests
                     ? HttpStatusCode.NoContent
                     : HttpStatusCode.OK;
             string json = path.EndsWith("/count", StringComparison.Ordinal) ? "2" :
+                path.EndsWith("/webhooks/formats", StringComparison.Ordinal) ? Formats :
+                path.EndsWith("/webhooks/hook", StringComparison.Ordinal) ? Subscription :
                 path.EndsWith("/secret", StringComparison.Ordinal) ? """{"type":"secret","value":"x"}""" :
                 path.Contains("/payload/", StringComparison.Ordinal) ? "{}" :
                 path.Contains("/webhooks/sends/", StringComparison.Ordinal) ? "[]" :
@@ -140,15 +278,17 @@ public sealed class ClientTests
         }
     }
 
-    private sealed class ErrorHandler : HttpMessageHandler
+    private sealed class ErrorHandler(
+        HttpStatusCode status = HttpStatusCode.Conflict,
+        string body = "Reserved event type.") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            HttpResponseMessage response = new(HttpStatusCode.Conflict)
+            HttpResponseMessage response = new(status)
             {
-                Content = new StringContent("Reserved event type.")
+                Content = new StringContent(body)
             };
             response.Headers.Add("X-Test", "test");
             return Task.FromResult(response);

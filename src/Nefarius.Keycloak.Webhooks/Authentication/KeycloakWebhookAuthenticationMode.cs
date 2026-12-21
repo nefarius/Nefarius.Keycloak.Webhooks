@@ -13,5 +13,8 @@ public enum KeycloakWebhookAuthenticationMode
     HmacSha1,
 
     /// <summary>The request carries a realm-signed bearer JWT.</summary>
-    Bearer
+    Bearer,
+
+    /// <summary>The request must include every configured static authentication header.</summary>
+    Headers
 }

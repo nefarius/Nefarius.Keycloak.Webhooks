@@ -2,13 +2,14 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Nefarius.Keycloak.Webhooks.Client.Models;
 
 namespace Nefarius.Keycloak.Webhooks.Client;
 
 /// <summary>
-/// Provides typed access to the management endpoints exposed by ext-event-webhook v0.62.
+/// Provides typed access to the management endpoints exposed by ext-event-webhook v0.75.
 /// </summary>
 /// <remarks>
 /// The supplied <see cref="HttpClient"/> must have an absolute <see cref="HttpClient.BaseAddress"/>.
@@ -20,8 +21,23 @@ public sealed class KeycloakWebhooksClient
     {
         PropertyNameCaseInsensitive = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new KeycloakTimestampConverter() }
     };
+
+    private sealed class KeycloakTimestampConverter : JsonConverter<DateTimeOffset>
+    {
+        public override DateTimeOffset Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+                return reader.GetDateTimeOffset();
+
+            return DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64());
+        }
+
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options)
+            => writer.WriteNumberValue(value.ToUnixTimeMilliseconds());
+    }
 
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _serializerOptions;
@@ -56,6 +72,19 @@ public sealed class KeycloakWebhooksClient
     {
         string path = RealmPath(realm, "webhooks") + BuildPaginationQuery(pagination);
         return GetListAsync<WebhookSubscription>(path, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists the installed webhook payload formats and their configuration options.
+    /// </summary>
+    /// <param name="realm">The realm name.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>The payload formats available in the realm.</returns>
+    public Task<IReadOnlyList<WebhookPayloadFormat>> GetPayloadFormatsAsync(
+        string realm,
+        CancellationToken cancellationToken = default)
+    {
+        return GetListAsync<WebhookPayloadFormat>(RealmPath(realm, "webhooks/formats"), cancellationToken);
     }
 
     /// <summary>

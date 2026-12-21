@@ -89,10 +89,19 @@ public class KeycloakWebhookEndpoint : EndpointWithoutRequest
             return;
         }
 
-        WebhookBaseEvent? evt;
+        IReadOnlyList<WebhookBaseEvent> events;
         try
         {
-            evt = KeycloakWebhookParser.Parse(Encoding.UTF8.GetString(body));
+            string json = Encoding.UTF8.GetString(body);
+            if (_options.AllowBatchedPayloads)
+            {
+                events = KeycloakWebhookParser.ParseBatch(json);
+            }
+            else
+            {
+                WebhookBaseEvent? evt = KeycloakWebhookParser.Parse(json);
+                events = evt is null ? Array.Empty<WebhookBaseEvent>() : new[] { evt };
+            }
         }
         catch (JsonException)
         {
@@ -100,13 +109,17 @@ public class KeycloakWebhookEndpoint : EndpointWithoutRequest
             return;
         }
 
-        if (evt is null)
+        if (events.Count == 0)
         {
             await WriteResponseAsync(400, "The payload does not identify an event type.", ct);
             return;
         }
 
-        await PublishEventAsync(evt, ct);
+        foreach (WebhookBaseEvent evt in events)
+        {
+            await PublishEventAsync(evt, ct);
+        }
+
         await Send.OkAsync("OK", ct);
     }
 
@@ -118,6 +131,18 @@ public class KeycloakWebhookEndpoint : EndpointWithoutRequest
         {
             case KeycloakWebhookAuthenticationMode.None:
                 return Task.FromResult(KeycloakWebhookAuthenticationResult.Success());
+            case KeycloakWebhookAuthenticationMode.Headers:
+                IReadOnlyDictionary<string, string> expected =
+                    _options.ExpectedHeaders as IReadOnlyDictionary<string, string> ??
+                    new Dictionary<string, string>(_options.ExpectedHeaders);
+                Dictionary<string, string?> actual = new();
+                foreach (string name in expected.Keys)
+                {
+                    var values = HttpContext.Request.Headers[name];
+                    actual[name] = values.Count == 1 ? values[0] : null;
+                }
+
+                return Task.FromResult(KeycloakWebhookAuthenticator.VerifyHeaders(actual, expected));
             case KeycloakWebhookAuthenticationMode.HmacSha1:
             case KeycloakWebhookAuthenticationMode.HmacSha256:
                 return Task.FromResult(KeycloakWebhookAuthenticator.VerifyHmac(

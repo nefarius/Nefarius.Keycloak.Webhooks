@@ -61,6 +61,20 @@ public abstract class KeycloakWebhookDispatcher : IKeycloakWebhookEventHandler
 
     // ── Dispatch helpers ──────────────────────────────────────────────────────
 
+    /// <summary>Parses the entire delivery before dispatching its events sequentially.</summary>
+    /// <param name="json">A single webhook event or an array of events.</param>
+    /// <param name="ct">Cancellation token checked between events and passed to each handler.</param>
+    /// <returns>A task that completes after all handlers complete, or immediately for an empty array.</returns>
+    /// <exception cref="System.Text.Json.JsonException">The payload contains malformed JSON or an invalid event.</exception>
+    public async Task DispatchBatchAsync(string json, CancellationToken ct = default)
+    {
+        foreach (WebhookBaseEvent evt in KeycloakWebhookParser.ParseBatch(json))
+        {
+            ct.ThrowIfCancellationRequested();
+            await DispatchAsync(evt, ct).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>
     ///     Parses <paramref name="json" /> and routes the result to the appropriate <c>On*Async</c> method.
     /// </summary>

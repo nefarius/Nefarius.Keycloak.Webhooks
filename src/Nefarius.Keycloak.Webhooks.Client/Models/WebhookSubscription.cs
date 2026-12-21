@@ -45,6 +45,19 @@ public sealed class WebhookSubscription
     public string? Audience { get; set; }
 
     /// <summary>
+    /// Gets or sets the payload format identifier (see <see cref="WebhookPayloadFormats"/>).
+    /// On update, an empty string restores the server default and <see langword="null"/> leaves the format unchanged.
+    /// </summary>
+    public string? PayloadFormat { get; set; }
+
+    /// <summary>
+    /// Gets or sets the format, authentication and batching settings for this subscription.
+    /// The server masks secret values with <see cref="WebhookConfigKeys.SecretMask"/>.
+    /// Send the mask back on update to preserve the stored secret.
+    /// </summary>
+    public IDictionary<string, string>? Config { get; set; }
+
+    /// <summary>
     /// Gets or sets the identifier of the user that created the webhook.
     /// </summary>
     public string? CreatedBy { get; set; }

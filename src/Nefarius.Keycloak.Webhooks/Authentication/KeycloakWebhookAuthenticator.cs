@@ -25,6 +25,35 @@ public sealed class KeycloakWebhookAuthenticator
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
     }
 
+    /// <summary>Verifies static header values using case-insensitive names and fixed-time value comparisons.</summary>
+    /// <param name="actualHeaders">Header names and values received from the sender.</param>
+    /// <param name="expectedHeaders">Required names without the <c>header.</c> prefix and their exact values.</param>
+    /// <returns>Success only if at least one header is configured and each has a single matching nonblank value.</returns>
+    public static KeycloakWebhookAuthenticationResult VerifyHeaders(
+        IReadOnlyDictionary<string, string?> actualHeaders,
+        IReadOnlyDictionary<string, string> expectedHeaders)
+    {
+        Dictionary<string, string?> headers = new(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, string?> header in actualHeaders)
+        {
+            // Treat multiple spellings of the same name as an ambiguous value.
+            headers[header.Key] = headers.ContainsKey(header.Key) ? null : header.Value;
+        }
+
+        bool valid = expectedHeaders.Count > 0;
+        foreach (KeyValuePair<string, string> expected in expectedHeaders)
+        {
+            headers.TryGetValue(expected.Key, out string? actual);
+            valid &= !string.IsNullOrWhiteSpace(expected.Key) && !string.IsNullOrWhiteSpace(expected.Value);
+            valid &= FixedTimeEquals(Encoding.UTF8.GetBytes(expected.Value ?? string.Empty),
+                Encoding.UTF8.GetBytes(actual ?? string.Empty));
+        }
+
+        return valid
+            ? KeycloakWebhookAuthenticationResult.Success()
+            : KeycloakWebhookAuthenticationResult.Failure("Webhook authentication headers are missing or invalid.");
+    }
+
     /// <summary>Verifies the hexadecimal HMAC signature over the exact raw request bytes.</summary>
     public static KeycloakWebhookAuthenticationResult VerifyHmac(
         ReadOnlyMemory<byte> body,
