@@ -179,7 +179,9 @@ if (evt is AccessUserRegisteredEvent reg)
 ### Default-format batches
 
 `KeycloakWebhookParser.ParseBatch(json)` accepts one object or an array and preserves event order.
-`await handler.DispatchBatchAsync(json, cancellationToken)` dispatches each in sequence.
+If your handler derives from `KeycloakWebhookDispatcher`, call
+`await handler.DispatchBatchAsync(json, cancellationToken)` to dispatch events in sequence.
+`IKeycloakWebhookEventHandler` alone does not provide this method.
 With `batch.enabled=true`, even one event arrives as an array. FastEndpoints accepts both shapes
 by default, rejects empty or invalid batches with HTTP 400 and authenticates the entire body.
 Set `options.AllowBatchedPayloads = false` to accept objects only. A retry can repeat earlier events.

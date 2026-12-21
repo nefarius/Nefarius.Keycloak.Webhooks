@@ -50,12 +50,15 @@ public sealed class KeycloakWebhooksClient
     /// </param>
     /// <param name="serializerOptions">
     /// Optional JSON serializer options. Camel-case names and case-insensitive reads are used by default.
+    /// Supplied options are copied. Caller converters take precedence over the Keycloak timestamp converter.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="httpClient"/> is <see langword="null"/>.</exception>
     public KeycloakWebhooksClient(HttpClient httpClient, JsonSerializerOptions? serializerOptions = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _serializerOptions = serializerOptions ?? DefaultSerializerOptions;
+        _serializerOptions = serializerOptions is null
+            ? DefaultSerializerOptions
+            : new JsonSerializerOptions(serializerOptions) { Converters = { new KeycloakTimestampConverter() } };
     }
 
     /// <summary>
