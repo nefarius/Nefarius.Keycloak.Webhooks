@@ -24,11 +24,44 @@ public static class KeycloakWebhookParser
     public static WebhookBaseEvent? Parse(string json, JsonSerializerOptions? options = null)
     {
         using JsonDocument document = JsonDocument.Parse(json);
-        KeycloakWebhookRequest? raw = document.RootElement.Deserialize<KeycloakWebhookRequest>(options ?? DefaultOptions);
+        return ParseElement(document.RootElement, options ?? DefaultOptions);
+    }
+
+    /// <summary>Parses a single event or a JSON array of default-format events.</summary>
+    /// <param name="json">The complete webhook request body.</param>
+    /// <param name="options">Optional serializer settings; property matching defaults to case-insensitive.</param>
+    /// <returns>Events in delivery order, each with its own raw payload. An empty array yields no events.</returns>
+    /// <exception cref="JsonException">The JSON is malformed or an element is not an identifiable event.</exception>
+    public static IReadOnlyList<WebhookBaseEvent> ParseBatch(string json, JsonSerializerOptions? options = null)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        WebhookBaseEvent RequireEvent(JsonElement element)
+            => element.ValueKind == JsonValueKind.Object && ParseElement(element, options ?? DefaultOptions) is { } evt
+                ? evt
+                : throw new JsonException("Expected an object identifying a webhook event.");
+
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            return new[] { RequireEvent(root) };
+        }
+
+        List<WebhookBaseEvent> events = new(root.GetArrayLength());
+        foreach (JsonElement element in root.EnumerateArray())
+        {
+            events.Add(RequireEvent(element));
+        }
+
+        return events;
+    }
+
+    private static WebhookBaseEvent? ParseElement(JsonElement element, JsonSerializerOptions options)
+    {
+        KeycloakWebhookRequest? raw = element.Deserialize<KeycloakWebhookRequest>(options);
         WebhookBaseEvent? evt = raw is null ? null : Parse(raw);
         if (evt is not null)
         {
-            evt.RawPayload = document.RootElement.Clone();
+            evt.RawPayload = element.Clone();
         }
 
         return evt;

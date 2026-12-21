@@ -16,7 +16,7 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
         <ProjectReference Include="..\Nefarius.Keycloak.Webhooks\Nefarius.Keycloak.Webhooks.csproj" />
-        <PackageReference Include="FastEndpoints" Version="8.2.0" />
+        <PackageReference Include="FastEndpoints" Version="8.3.0" />
     </ItemGroup>
 
 </Project>

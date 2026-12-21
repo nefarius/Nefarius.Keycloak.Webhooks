@@ -19,4 +19,10 @@ public static class WebhookAuthenticationTypes
     /// Authenticates webhook payloads with a realm-signed bearer JWT.
     /// </summary>
     public const string Bearer = "bearer";
+
+    /// <summary>Authenticates deliveries with static HTTP headers.</summary>
+    public const string Headers = "headers";
+
+    /// <summary>Obtains a bearer token using the OAuth 2.0 client credentials grant.</summary>
+    public const string OAuth2ClientCredentials = "oauth2-client-credentials";
 }

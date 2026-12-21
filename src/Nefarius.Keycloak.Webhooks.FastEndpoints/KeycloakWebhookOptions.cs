@@ -20,6 +20,16 @@ public sealed class KeycloakWebhookOptions
     /// </summary>
     public bool AllowAnonymous { get; set; } = true;
 
+    /// <summary>Accept JSON arrays alongside single events by default. Disable to reject arrays with HTTP 400.</summary>
+    public bool AllowBatchedPayloads { get; set; } = true;
+
+    /// <summary>
+    ///     Required static headers for <see cref="KeycloakWebhookAuthenticationMode.Headers" />.
+    ///     Specify names without the sender's <c>header.</c> prefix. An empty configuration rejects all requests.
+    /// </summary>
+    public IDictionary<string, string> ExpectedHeaders { get; set; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     ///     Sender authentication mode. Defaults to <see cref="KeycloakWebhookAuthenticationMode.None" />
     ///     for compatibility; authenticated production webhooks should select HMAC or bearer.

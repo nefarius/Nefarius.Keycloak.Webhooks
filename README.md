@@ -26,7 +26,7 @@ This repository contains three NuGet packages:
 - `KeycloakWebhookDispatcher` — specialized and category-level callbacks with no-op defaults.
 - `IKeycloakWebhookEventHandler` — implement directly if you prefer composition over inheritance.
 - HMAC-SHA256, legacy HMAC-SHA1, unauthenticated, and realm-signed bearer JWT receiver modes.
-- Typed access to every `keycloak-events` v0.62 webhook and custom-event REST endpoint.
+- Static header authentication, default-format batches and payload format discovery.
 - AOT-safe: event dispatch uses statically-resolved generic calls (no reflection).
 - `GenerateDocumentationFile` enabled — full XML doc coverage.
 
@@ -40,9 +40,8 @@ This repository contains three NuGet packages:
 
 Tested compatibility:
 
-- `p2-inc/keycloak-events` v0.62
-- Keycloak 26.6.3
-- Legacy `ext-event-http` user/admin payloads from the same extension release
+- `p2-inc/keycloak-events` v0.75 with Keycloak 26.8.4
+- Windows x64 build and Linux x64 container integration. Other OS/architecture combinations are unverified.
 
 Upstream only supports the Keycloak version declared by its release. Other extension or Keycloak versions are not claimed as supported.
 
@@ -105,6 +104,10 @@ builder.Services.AddKeycloakWebhooks(options =>
 
 builder.Services.AddFastEndpoints();
 ```
+
+For `authType="headers"`, set `options.AuthenticationMode = KeycloakWebhookAuthenticationMode.Headers`
+and populate `options.ExpectedHeaders["X-Webhook-Token"]` from a secret store. Configure the sender's
+`header.X-Webhook-Token` with the same value. All configured headers must match. Use HTTPS.
 
 For realm-signed bearer authentication:
 
@@ -173,6 +176,14 @@ if (evt is AccessUserRegisteredEvent reg)
 }
 ```
 
+### Default-format batches
+
+`KeycloakWebhookParser.ParseBatch(json)` accepts one object or an array and preserves event order.
+`await handler.DispatchBatchAsync(json, cancellationToken)` dispatches each in sequence.
+With `batch.enabled=true`, even one event arrives as an array. FastEndpoints accepts both shapes
+by default, rejects empty or invalid batches with HTTP 400 and authenticates the entire body.
+Set `options.AllowBatchedPayloads = false` to accept objects only. A retry can repeat earlier events.
+
 ### Management client
 
 Configure the `HttpClient` with a Keycloak access token that has `view-events`, `manage-events`, or `publish-events` as required:
@@ -191,9 +202,19 @@ http.DefaultRequestHeaders.Authorization =
 
 var client = new KeycloakWebhooksClient(http);
 var webhooks = await client.GetWebhooksAsync("acme");
+var formats = await client.GetPayloadFormatsAsync("acme");
 ```
 
 The client covers webhook list/count/create/get/update/delete, secret retrieval, send history, send detail/resend, stored payload lookup, sends by source event, and custom event publishing.
+
+Set `WebhookSubscription.PayloadFormat` to a discovered ID (`null` leaves it unchanged on update;
+`""` resets it). Only `default` is parsed by the receiver. `Config` maps string keys to string values,
+including `batch.enabled`, `header.*` and `oauth2.*` for `oauth2-client-credentials`.
+Return masked secrets (`**********`) unchanged to preserve them.
+
+Since v0.73 the extension validates outbound URLs on save. Use a non-loopback destination by default.
+Redirects are disabled; connect and read timeouts are 5 and 10 seconds respectively.
+Invalid URLs surface as HTTP 400 via `KeycloakWebhooksApiException`.
 
 ### Delivery semantics
 
@@ -206,11 +227,12 @@ The client covers webhook list/count/create/get/update/delete, secret retrieval,
 
 **Prerequisites:**
 
-- .NET SDK 10.0 or later
+- .NET SDK 10.0.402 and Git 2.45 or newer
 
 ```bash
 git clone https://github.com/nefarius/Nefarius.Keycloak.Webhooks.git
 cd Nefarius.Keycloak.Webhooks
+git switch --detach v2.1.0
 dotnet restore
 dotnet test -c Release
 dotnet pack -c Release --no-restore
@@ -238,6 +260,6 @@ Keycloak is a trademark of Red Hat, Inc. This project is independent and is not 
 
 ## Sources & Credits
 
-- [p2-inc/keycloak-events v0.62](https://github.com/p2-inc/keycloak-events/tree/v0.62) — the Elastic License 2.0 Keycloak extension whose external protocol and REST resources this library implements.
+- [p2-inc/keycloak-events v0.75](https://github.com/p2-inc/keycloak-events/tree/v0.75) — the Elastic License 2.0 Keycloak extension whose external protocol and REST resources this library implements.
 - [FastEndpoints](https://fast-endpoints.com/) — HTTP framework used by the optional integration package.
 - [Microsoft.IdentityModel.JsonWebTokens](https://www.nuget.org/packages/Microsoft.IdentityModel.JsonWebTokens) — JWT signature and claims validation.
