@@ -132,6 +132,45 @@ public sealed class ClientTests
     }
 
     [Fact]
+    public async Task CustomOptionsKeepKeycloakTimestampsWithoutMutatingCallerOptions()
+    {
+        RoutingHandler handler = new() { Subscription = """{"createdAt":1234}""" };
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://id.example/") };
+        JsonSerializerOptions options = new(JsonSerializerDefaults.Web);
+        options.MakeReadOnly(populateMissingResolver: true);
+        KeycloakWebhooksClient client = new(http, options);
+
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1234),
+            (await client.GetWebhookAsync("acme", "hook")).CreatedAt);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(5678),
+            (await client.GetWebhookSendAsync("acme", "hook", "send")).SentAt);
+        Assert.Empty(options.Converters);
+    }
+
+    [Fact]
+    public async Task CallerTimestampConverterTakesPrecedence()
+    {
+        RoutingHandler handler = new() { Subscription = """{"createdAt":1234}""" };
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://id.example/") };
+        JsonSerializerOptions options = new(JsonSerializerDefaults.Web);
+        options.Converters.Add(new UnixSecondsConverter());
+        KeycloakWebhooksClient client = new(http, options);
+
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1234),
+            (await client.GetWebhookAsync("acme", "hook")).CreatedAt);
+        Assert.Single(options.Converters);
+    }
+
+    private sealed class UnixSecondsConverter : System.Text.Json.Serialization.JsonConverter<DateTimeOffset>
+    {
+        public override DateTimeOffset Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+            => DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64());
+
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options)
+            => writer.WriteNumberValue(value.ToUnixTimeSeconds());
+    }
+
+    [Fact]
     public async Task SubscriptionUpdateRoundTripsPayloadFormatAndMaskedConfiguration()
     {
         RoutingHandler handler = new()
@@ -259,7 +298,7 @@ public sealed class ClientTests
                 path.Contains("/payload/", StringComparison.Ordinal) ? "{}" :
                 path.Contains("/webhooks/sends/", StringComparison.Ordinal) ? "[]" :
                 path.EndsWith("/sends", StringComparison.Ordinal) ? "[]" :
-                path.Contains("/sends/", StringComparison.Ordinal) ? "{}" :
+                path.Contains("/sends/", StringComparison.Ordinal) ? """{"sent_at":5678}""" :
                 path.EndsWith("/webhooks", StringComparison.Ordinal) && request.Method == HttpMethod.Get ? "[]" :
                 "{}";
             HttpResponseMessage response = new(status)
