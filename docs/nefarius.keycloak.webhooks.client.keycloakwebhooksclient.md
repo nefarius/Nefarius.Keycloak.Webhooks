@@ -33,6 +33,7 @@ The HTTP client to use. Its base address may include a relative path such as `/a
 
 `serializerOptions` [JsonSerializerOptions](https://learn.microsoft.com/dotnet/api/system.text.json.jsonserializeroptions)<br>
 Optional JSON serializer options. Camel-case names and case-insensitive reads are used by default.
+ Supplied options are copied. Caller converters take precedence over the Keycloak timestamp converter.
 
 #### Exceptions
 
